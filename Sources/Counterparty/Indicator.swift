@@ -45,7 +45,8 @@ struct Point: Codable {
 // the timeframes the header offers, seconds per bar
 let timeframes = [5, 15, 60, 300, 900, 3600, 14400, 86400, 604800]
 
-private let historyBars = 400
+// bars in one load, and in each older page
+let historyBars = 400
 
 @MainActor @Observable
 final class IndicatorModel {
@@ -53,6 +54,8 @@ final class IndicatorModel {
     // set when aggr keeps no history for any market of the coin
     private(set) var notice: String?
     private(set) var loading = false
+    // the bars kept on disk are on screen while the ones since then are on their way
+    private(set) var catchingUp = false
     // an older page of history is on its way, asked for when the chart is scrolled to its left edge
     private(set) var loadingOlder = false
     // true once the first history load finished, the dom waits for it so both views start together
@@ -86,8 +89,9 @@ final class IndicatorModel {
     }
 
     // aggr's server only answers for markets it records, the rest of a coin's markets start from live trades.
-    // until is the end of the history asked for: now for the chart, a moment in the past for a note's picture
-    func load(timeframe: Int, markets: [String], until to: Date = .now) async {
+    // until is the end of the history asked for: now for the chart, a moment in the past for a note's picture.
+    // with a coin, the bars are kept on disk for the next launch and the ones kept last time are used
+    func load(timeframe: Int, markets: [String], until to: Date = .now, coin: String? = nil) async {
         let token = UUID()
         self.token = token
         self.timeframe = timeframe
@@ -95,6 +99,7 @@ final class IndicatorModel {
         exhausted = false
         loadingOlder = false
         loading = true
+        catchingUp = false
         error = nil
         notice = nil
         buffered = []
@@ -106,37 +111,66 @@ final class IndicatorModel {
 
         do {
             // from a bar's start, so the oldest bar is whole and an older page can end right where it begins
-            let from = barStart(Int(to.timeIntervalSince1970), timeframe: timeframe) - timeframe * historyBars
+            let window = barStart(Int(to.timeIntervalSince1970), timeframe: timeframe) - timeframe * historyBars
+            var from = window
+            var kept: [HistoryBar] = []
+            var saved: [HistoryBar]?
+            if let coin { saved = await readHistory(coin: coin, timeframe: timeframe, markets: markets) }
+            guard token == self.token else { return }
+            // the bars the last load left on disk go on screen at once, aggr is only asked for what came
+            // after them. the two newest are asked for again, the last one was still open when it was written
+            if let newest = saved?.map(\.time).max(), newest - timeframe > window {
+                from = newest - timeframe
+                kept = saved!.filter { $0.time >= window && $0.time < from }
+                merge(kept)
+                catchingUp = true
+                if decimals == nil, let close = closed.last?.candle?.close { decimals = Counterparty.decimals(forPrice: close) }
+            }
+
             var history: [HistoryBar] = []
-            // aggr turns requests away when it gets too many: wait and ask again, a little longer each time
-            var wait = 10
+            var backoff = 10.0
             while true {
                 do {
                     history = try await fetchHistory(markets: markets, timeframe: timeframe, from: Date(timeIntervalSince1970: Double(from)), to: to)
                     break
-                } catch is HistoryBusy {
+                } catch let busy as HistoryBusy {
                     guard token == self.token else { return }
-                    notice = "aggr's history is busy, asking again in \(wait)s"
-                    try await Task.sleep(for: .seconds(wait))
-                    wait = min(wait * 2, 80)
+                    // aggr says when it answers again. when it doesn't, wait a little longer each time
+                    let again = busy.until ?? Date.now.addingTimeInterval(backoff)
+                    backoff = min(backoff * 2, 80)
+                    notice = "aggr's history is busy, asking again at \(again.formatted(date: .omitted, time: .standard))"
+                    try await Task.sleep(for: .seconds(max(1, again.timeIntervalSinceNow + 1)))
                 }
             }
             guard token == self.token else { return }
             notice = nil
-            if history.isEmpty {
+            let bars = kept + history
+            if bars.isEmpty {
                 notice = "aggr keeps no history for this coin, the chart builds up from live trades"
             }
 
-            merge(history)
+            // the kept bars were merged once to be shown, start over so they aren't counted twice
+            buckets = [:]
+            catchingUp = false
+            merge(bars)
             let cutoff = to.timeIntervalSince1970 * 1000
             loading = false
             ready = true
             if decimals == nil, let close = closed.last?.candle?.close { decimals = Counterparty.decimals(forPrice: close) }
             add(buffered.filter { $0.timestamp >= cutoff })
             buffered = []
+            if let coin {
+                do {
+                    try await writeHistory(bars, coin: coin, timeframe: timeframe, markets: markets)
+                } catch {
+                    guard token == self.token else { return }
+                    notice = "history couldn't be kept for the next launch: \(error.localizedDescription)"
+                }
+            }
         } catch {
             guard token == self.token else { return }
             loading = false
+            catchingUp = false
             // a load cut off by a timeframe or tab switch isn't a failure: back to not loaded, to be asked again
             if Task.isCancelled {
                 self.timeframe = nil

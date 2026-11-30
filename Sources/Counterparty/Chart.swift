@@ -140,8 +140,9 @@ struct IndicatorView: View {
     private var painter: ChartPainter { ChartPainter(theme: theme, decimals: model.decimals, timeframe: timeframe) }
     private var axisWidth: Double { painter.axisWidth }
     private var axisHeight: Double { painter.axisHeight }
-    // history for this timeframe isn't in: still loading, or it failed. nothing is drawn until it is
-    private var waiting: Bool { model.loading || model.timeframe != timeframe || model.error != nil }
+    // history for this timeframe isn't in: still loading with nothing from disk to show, or it failed.
+    // nothing is drawn until it is
+    private var waiting: Bool { (model.loading && !model.catchingUp) || model.timeframe != timeframe || model.error != nil }
 
     var body: some View {
         GeometryReader { geometry in
@@ -198,7 +199,7 @@ struct IndicatorView: View {
                     }
                 }
                 .overlay(alignment: .leading) {
-                    if model.loadingOlder { ProgressView().controlSize(.small).padding(.leading, 12) }
+                    if model.loadingOlder || model.catchingUp { ProgressView().controlSize(.small).padding(.leading, 12) }
                 }
             }
         }

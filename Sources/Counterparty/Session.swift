@@ -146,7 +146,7 @@ final class CoinSession: Identifiable {
     func loadHistory(timeframe: Int) async {
         let chart = chart(timeframe)
         guard chart.timeframe == nil || chart.error != nil else { return }
-        await chart.load(timeframe: timeframe, markets: markets)
+        await chart.load(timeframe: timeframe, markets: markets, coin: coin)
     }
 
     private func receive(_ trades: [Trade]) {
@@ -215,15 +215,21 @@ final class Workspace {
         selected = tabs.first { $0.coin == selectedCoin } ?? tabs.first
     }
 
-    // every tab's history in every timeframe, loaded in the background so switching timeframe or tab
-    // never waits on aggr's history server (which can take 30s+ per request). the timeframe on screen
-    // goes first and the shown tab before the others, one request at a time to go easy on the server
+    // the timeframe on screen is loaded for every tab, the shown tab first, one request at a time to go
+    // easy on aggr's server (it allows 100 requests per window and can take 30s+ on one). the other
+    // timeframes are loaded in the background only when the disk has nothing recent to start from:
+    // those would wait on the server when first shown, the rest open from disk and catch up then
     func prefetch(timeframe: Int) async {
         for session in tabs { session.timeframe = timeframe }
         let order = (selected.map { [$0] } ?? []) + tabs.filter { $0 !== selected }
-        for frame in [timeframe] + timeframes.filter({ $0 != timeframe }) {
+        for session in order {
+            if Task.isCancelled { return }
+            await session.loadHistory(timeframe: timeframe)
+        }
+        for frame in timeframes where frame != timeframe {
             for session in order {
                 if Task.isCancelled { return }
+                if historyKept(coin: session.coin, timeframe: frame, within: frame * historyBars) { continue }
                 await session.loadHistory(timeframe: frame)
             }
         }
