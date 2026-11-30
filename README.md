@@ -19,6 +19,7 @@ live order flow for crypto perps, the same data as [aggr.trade](https://aggr.tra
 - aggr's chart, averaged across every perp, 5s to 1W, back to dec 2020
 - vwap, anchored vwap and rsi
 - real order book per exchange, with its tape
+- a market stall under the book: a buyer and a seller trade and fight over the price, with sound
 - any coin, ⌘P to search
 - tabs that keep streaming in the background
 - (?) mode explains every number

@@ -107,8 +107,22 @@ final class IndicatorModel {
         do {
             // from a bar's start, so the oldest bar is whole and an older page can end right where it begins
             let from = barStart(Int(to.timeIntervalSince1970), timeframe: timeframe) - timeframe * historyBars
-            let history = try await fetchHistory(markets: markets, timeframe: timeframe, from: Date(timeIntervalSince1970: Double(from)), to: to)
+            var history: [HistoryBar] = []
+            // aggr turns requests away when it gets too many: wait and ask again, a little longer each time
+            var wait = 10
+            while true {
+                do {
+                    history = try await fetchHistory(markets: markets, timeframe: timeframe, from: Date(timeIntervalSince1970: Double(from)), to: to)
+                    break
+                } catch is HistoryBusy {
+                    guard token == self.token else { return }
+                    notice = "aggr's history is busy, asking again in \(wait)s"
+                    try await Task.sleep(for: .seconds(wait))
+                    wait = min(wait * 2, 80)
+                }
+            }
             guard token == self.token else { return }
+            notice = nil
             if history.isEmpty {
                 notice = "aggr keeps no history for this coin, the chart builds up from live trades"
             }

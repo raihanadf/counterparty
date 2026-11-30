@@ -22,8 +22,11 @@ struct DomView: View {
     // the coin's markets that have a real order book
     let bookMarkets: [String]
     let theme: Theme
+    // the coin's tab, the stall under the label reads its book and its taker volume
+    let session: CoinSession
 
     @AppStorage("bookVenue") private var venue = ""
+    @AppStorage(Keys.showArena) private var showArena = true
 
     private var market: String? {
         bookMarkets.first { $0.hasPrefix(venue + ":") } ?? bookMarkets.first
@@ -43,6 +46,9 @@ struct DomView: View {
         VStack(spacing: 0) {
             if let market {
                 controls(market)
+                if showArena {
+                    ArenaView(session: session, market: market, theme: theme)
+                }
                 ladder
             } else {
                 Text("No USDT or USDC perp for this coin, so no order book. Inverse books count USD contracts instead of the coin.")

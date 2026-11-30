@@ -54,6 +54,12 @@ final class BookModel {
     }
 }
 
+// what takers bought and sold on one market since its tab opened, in the coin
+struct Flow {
+    var buys = 0.0
+    var sells = 0.0
+}
+
 // one open coin: its own sockets, chart and book. every tab keeps streaming while another is shown,
 // so switching back is instant
 @MainActor @Observable
@@ -77,6 +83,8 @@ final class CoinSession: Identifiable {
     // tape isn't pushed out by binance and bybit
     private(set) var tapes: [String: [Trade]] = [:]
     private(set) var statuses: [String: MarketStatus] = [:]
+    // every market's taker volume so far. the stall under the book reads it thirty times a second, nothing observes it
+    @ObservationIgnored private(set) var flows: [String: Flow] = [:]
     // what the header, the tab and the market bar show, refreshed twice a second
     private(set) var price: Double?
     // the price against the previous bar's close, nil until there's a previous bar
@@ -147,6 +155,11 @@ final class CoinSession: Identifiable {
             counts[trade.market, default: 0] += 1
             lastPrice = trade.price
             byMarket[trade.market, default: []].append(trade)
+            if trade.side == .buy {
+                flows[trade.market, default: Flow()].buys += trade.size
+            } else {
+                flows[trade.market, default: Flow()].sells += trade.size
+            }
         }
         if decimals == nil, let price = lastPrice { decimals = Counterparty.decimals(forPrice: price) }
         for chart in charts.values { chart.add(trades) }

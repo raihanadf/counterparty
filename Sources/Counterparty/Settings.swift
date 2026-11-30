@@ -8,12 +8,17 @@ struct SettingsView: View {
     let journal: Journal
 
     @State private var exportError: String?
+    @AppStorage(Keys.showArena) private var showArena = true
+    @AppStorage(Keys.arenaFighter) private var fighter = Fighter.merchant
+    @AppStorage(Keys.arenaSound) private var arenaSound = true
+    @AppStorage(Keys.arenaVolume) private var arenaVolume = 0.5
 
     var body: some View {
         let theme = themes.theme
         Form {
             updates(theme)
             profile(theme)
+            arena(theme)
 
             Section {
                 // a swatch of each theme's background, candles and accent, click to switch
@@ -162,6 +167,24 @@ struct SettingsView: View {
             }
         } header: {
             CapsLabel("Journal profile", theme: theme)
+        }
+    }
+
+    // the buyer and the seller under the book's label
+    private func arena(_ theme: Theme) -> some View {
+        Section {
+            Toggle("Show under the book", isOn: $showArena)
+            Picker("Fighters", selection: $fighter) {
+                ForEach(Fighter.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Sound", isOn: $arenaSound)
+            Slider(value: $arenaVolume, in: 0.05...1) { Text("Volume") }
+                .disabled(!arenaSound)
+            if let error = ArenaSound.shared.error {
+                Text(error).foregroundStyle(theme.colors.statusDown.color).textSelection(.enabled)
+            }
+        } header: {
+            CapsLabel("Market stall", theme: theme)
         }
     }
 

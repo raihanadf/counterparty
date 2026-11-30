@@ -208,7 +208,13 @@ struct IndicatorView: View {
             if let error = model.error {
                 Text(error).foregroundStyle(theme.colors.text.color).padding(8).background(theme.colors.sell.color.opacity(0.2), in: .rect(cornerRadius: 4))
             } else if waiting {
-                ProgressView().controlSize(.small)
+                VStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    // why it's taking long, when aggr makes the chart wait
+                    if let notice = model.notice {
+                        Text(notice).font(theme.mono(-1)).foregroundStyle(theme.colors.muted.color)
+                    }
+                }
             } else if missed {
                 Text("that note is older than the bars loaded here, its share card still has its chart")
                     .font(theme.mono(-1)).foregroundStyle(theme.colors.muted.color)

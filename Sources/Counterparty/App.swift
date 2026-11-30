@@ -43,6 +43,10 @@ enum Keys {
     static let showVwap = "showVwap"
     static let showRsi = "showRsi"
     static let timeframe = "timeframe"
+    static let showArena = "showArena"
+    static let arenaFighter = "arenaFighter"
+    static let arenaSound = "arenaSound"
+    static let arenaVolume = "arenaVolume"
 }
 
 // menus mirror the header, so everything stays reachable when a theme hides it
@@ -194,7 +198,7 @@ struct ContentView: View {
                 }
                 if showDom {
                     // in a narrow window the dom gives the chart at least 60% of the width
-                    DomView(coin: session.coin, book: session.book, tapes: session.tapes, bookMarkets: session.markets.filter { hasBook($0) }, theme: theme)
+                    DomView(coin: session.coin, book: session.book, tapes: session.tapes, bookMarkets: session.markets.filter { hasBook($0) }, theme: theme, session: session)
                         .frame(width: showIndicator ? min(theme.layout.domWidth, geometry.size.width * 0.4) : nil)
                 }
                 if !showIndicator && !showDom {

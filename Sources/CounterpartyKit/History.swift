@@ -23,6 +23,9 @@ struct HistoryError: LocalizedError {
     let errorDescription: String?
 }
 
+// aggr answered 429, it was asked too often. asking again a little later works
+public struct HistoryBusy: Error {}
+
 // the start of the bar a moment falls in, unix seconds. weeks start on monday 00:00 utc like every exchange's,
 // the epoch was a thursday so they sit four days off a plain multiple
 public func barStart(_ time: Int, timeframe: Int) -> Int {
@@ -37,6 +40,7 @@ public func fetchHistory(markets: [String], timeframe: Int, from: Date, to: Date
     let asked = min(timeframe, 86400)
     let url = URL(string: "https://api.aggr.trade/historical/\(Int(from.timeIntervalSince1970 * 1000))/\(Int(to.timeIntervalSince1970 * 1000))/\(asked * 1000)/\(joined)")!
     let (data, response) = try await URLSession.shared.data(from: url)
+    if let http = response as? HTTPURLResponse, http.statusCode == 429 { throw HistoryBusy() }
     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
         throw HistoryError(errorDescription: "history answered \(http.statusCode): \(String(decoding: data, as: UTF8.self))")
     }
